@@ -1,0 +1,28 @@
+@startuml
+title AS-IS. Ручное применение через Ansible CLI
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 14
+skinparam shadowing false
+
+|Инженер эксплуатации|
+start
+:Изучить изменения Git;
+:Вручную выбрать плейбуки\nи хосты из inventory;
+:Определить порядок запуска;
+
+while (Остались незапущенные\nплейбуки?) is (да)
+  :Выполнить ansible-playbook\nс inventory и --limit;
+  |Ansible CLI|
+  :Применить плейбук на выбранных хостах;
+  :Вернуть вывод и код завершения;
+  |Инженер эксплуатации|
+  :Проверить результат в консоли;
+  if (Команда завершилась ошибкой?) then (да)
+    :Зафиксировать сбой и остановиться;
+    stop
+  endif
+endwhile (нет)
+
+:Выборочно проверить конфигурацию;
+stop
+@enduml

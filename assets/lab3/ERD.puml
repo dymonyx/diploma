@@ -1,0 +1,103 @@
+@startuml
+title Логическая ER-модель планирования и проверок
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam shadowing false
+hide circle
+
+entity "Ревизия Git" as revision {
+  * sha <<PK>>
+  --
+  время фиксации
+}
+entity "Снимок inventory" as inventory {
+  * sha <<PK, FK>>
+  --
+  контрольная сумма
+}
+entity "Группа" as host_group {
+  * sha, имя <<PK>>
+  --
+  родительская группа <<FK>>
+}
+entity "Хост" as host {
+  * sha, имя <<PK>>
+  --
+  адрес
+}
+entity "Членство в группе" as membership {
+  * хост, группа <<PK, FK>>
+}
+entity "Плейбук" as playbook {
+  * playbook_id <<PK>>
+  --
+  sha <<FK>>
+  путь, группы хостов
+}
+entity "Роль Ansible" as role {
+  * role_id <<PK>>
+  --
+  sha <<FK>>
+  путь роли
+}
+entity "Использование роли" as role_use {
+  * плейбук, роль, точка входа <<PK>>
+  --
+  плейбук, роль <<FK>>
+}
+entity "Порядок плейбуков" as ordering {
+  * предшественник, преемник <<PK, FK>>
+}
+entity "План" as plan {
+  * plan_id <<PK>>
+  --
+  base_sha, target_sha <<FK>>
+  вид, итог, время
+}
+entity "Шаг плана" as step {
+  * step_id <<PK>>
+  --
+  plan_id, playbook_id <<FK>>
+  порядок, итог
+}
+entity "Хост в шаге плана" as step_host {
+  * шаг, хост <<PK, FK>>
+  --
+  причина выбора
+}
+entity "Задание AWX" as job {
+  * execution_id <<PK>>
+  --
+  step_id <<FK>>
+  AWX Job ID, режим Run / Check
+  фактический SHA, итог
+}
+entity "Наблюдение" as result {
+  * шаг, хост, задание, свойство <<PK>>
+  --
+  шаг и хост, задание <<FK>>
+  статус, причина, время
+  ожидаемое и фактическое значения
+}
+
+revision ||--|| inventory
+inventory ||--o{ host_group
+inventory ||--o{ host
+host ||--o{ membership
+host_group ||--o{ membership
+revision ||--o{ playbook
+revision ||--o{ role
+playbook ||--o{ role_use
+role ||--o{ role_use
+playbook ||--o{ ordering : предшественник
+playbook ||--o{ ordering : преемник
+revision ||--o{ plan : версия для запуска
+revision |o--o{ plan : базовая
+plan ||--o{ step
+playbook ||--o{ step
+step ||--|{ step_host
+host ||--o{ step_host
+step ||--o{ job
+step_host ||--o{ result
+job ||--o{ result
+@enduml

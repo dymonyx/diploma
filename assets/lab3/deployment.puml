@@ -1,0 +1,46 @@
+@startuml
+title Развёртывание демонстрационного стенда
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 14
+skinparam shadowing false
+
+cloud "Внешний GitLab\nGit, pipeline и расписание" as GitLab
+
+node "Управляющая ВМ\n6 vCPU · 16 ГБ RAM · SSD 100 ГБ" as Controller {
+    node "Одноузловой Kubernetes K3s" as Cluster {
+        rectangle "ci" {
+            artifact "GitLab Runner\nи поды CI/OpenTofu" as Runner
+        }
+        rectangle "automation" {
+            artifact "Координатор и экспортёр" as Automation
+        }
+        rectangle "awx" {
+            artifact "AWX Operator и AWX" as AWX
+        }
+        rectangle "data" {
+            database "Служебный PostgreSQL на PVC\nБазы awx и fleet_plan" as Postgres
+        }
+        rectangle "monitoring" {
+            artifact "Prometheus, Grafana\nи Alertmanager" as Monitoring
+        }
+    }
+}
+
+node "Приватная сеть управляемого парка" as Fleet {
+    node "Входящий трафик\nedge-01, edge-02" as Edge
+    node "PostgreSQL\ndb-01, db-02, db-03" as PG
+    node "ops-01\nLoki, DNS и restic" as Ops
+}
+
+GitLab -- Controller : HTTPS · Runner
+Runner --> Automation : запросы CI
+Runner ..> AWX : API AWX
+Automation --> Postgres : fleet_plan
+Automation --> AWX : запуск заданий
+AWX --> Postgres : awx
+Monitoring --> Automation : /metrics и HTTP SD
+Monitoring ..> Fleet : метрики и журналы
+AWX --> Fleet : SSH к управляемым ВМ
+Edge ..> Ops : журналы
+PG ..> Ops : журналы и архивы
+@enduml
