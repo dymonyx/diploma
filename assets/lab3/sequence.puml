@@ -1,0 +1,51 @@
+@startuml
+title Применение настроек и отдельная проверка парка
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 14
+skinparam shadowing false
+
+participant "Задание CI" as CI
+participant "Координатор" as Worker
+participant "Планировщик" as Planner
+participant "AWX" as AWX
+database "PostgreSQL\nfleet_plan" as Store
+
+CI -> Worker: Коммит, расписание или ручной запуск проверки
+Worker -> Store: Сохранить запрос и получить блокировку
+Worker -> Planner: Снимки Git, inventory и вид запуска
+Planner --> Worker: Изменившиеся настройки или весь парк для аудита
+Worker -> Store: Записать план и Git-ревизию
+
+alt Ошибка анализа
+    Worker -> Store: Записать причину остановки
+else План пуст
+    Worker -> Store: Сохранить обработанную ревизию
+else В плане есть задания
+    Worker -> AWX: Синхронизировать inventory по выбранной ревизии
+    AWX --> Worker: Результат синхронизации
+    alt Не подтверждены версия Git или список хостов
+        Worker -> Store: Зафиксировать сбой
+    else Версия Git и список хостов подтверждены
+        alt Применение после коммита
+            loop По одному заданию до конца плана или ошибки
+                Worker -> AWX: Run для хостов из плана
+                AWX --> Worker: Номер задания и результат
+                Worker -> Store: Сохранить результат задания
+            end
+            alt Все задания выполнены успешно
+                Worker -> Store: Сохранить применённую ревизию
+            else Ошибка применения
+                Worker -> Store: Зафиксировать сбой и оставшиеся шаги
+            end
+        else Проверка по расписанию или вручную
+            loop Одно задание на плейбук
+                Worker -> AWX: Check с нужным списком хостов и версией Git
+                AWX --> Worker: Номер задания и результаты задач
+                Worker -> Store: Фактические и ожидаемые значения и статус
+            end
+        end
+    end
+end
+
+Worker --> CI: Итог применения или проверки
+@enduml

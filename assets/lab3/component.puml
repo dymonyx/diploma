@@ -1,0 +1,52 @@
+@startuml
+title Компоненты системы управления конфигурацией
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 14
+skinparam shadowing false
+skinparam componentStyle rectangle
+
+actor "Инженер\nэксплуатации" as Engineer
+cloud "GitLab" as GitLab {
+    component "Git-репозиторий\nAnsible и inventory" as Git
+    component "Pipeline\nрасписание и ручной запуск" as CI
+}
+package "Система планирования и применения" {
+    component "GitLab Runner\nпод задания CI" as Runner
+    component "OpenTofu\nзащищённое задание" as Tofu
+    component "Координатор\nочередь, SHA, запуск" as Coordinator
+    component "Планировщик\nсвязи ролей и плейбуков" as Planner
+    component "Экспортёр\n/metrics и список хостов" as Exporter
+    component "AWX\nшаблоны, задания, секреты" as AWX
+}
+package "Служебный PostgreSQL" {
+    database "fleet_plan" as PlanDB
+    database "awx" as AwxDB
+}
+package "Мониторинг" {
+    component Prometheus
+    component Grafana
+    component Alertmanager
+}
+node "Linux-хосты\nNode Exporter" as Hosts
+component "Loki на ops-01" as Ops
+
+Engineer --> Git : утверждает изменение
+Engineer --> Grafana : изучает статусы
+Git --> CI : обновление ветки
+CI --> Runner : ставит задание
+Runner --> Coordinator : запрос запуска и статус
+Runner ..> Tofu : настройка объектов AWX
+Coordinator --> Planner : план
+Planner ..> Git : снимки Git
+Coordinator --> PlanDB : планы и статусы
+Coordinator --> AWX : Run по коммиту\nCheck по расписанию или вручную
+Tofu ..> AWX : API объектов
+AWX --> Hosts : SSH
+AWX --> AwxDB : задания и настройки
+Prometheus --> Exporter : результаты аудита и HTTP SD
+Exporter --> PlanDB : чтение
+Grafana --> Prometheus : PromQL
+Prometheus --> Alertmanager : сбои аудита
+Prometheus ..> Hosts : метрики узлов
+Grafana ..> Ops : журналы Loki
+@enduml
